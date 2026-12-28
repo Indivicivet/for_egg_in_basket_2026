@@ -1,6 +1,6 @@
 # for egg in basket:
 
-Seeing if Dec 2026's LLMs can oneshot [for egg in basket](https://github.com/indivicivet/ludumdare47), a game I made in lua for ludum dare 47, based on the design doc I unearthed.
+Seeing if Dec 2026's LLMs can oneshot [for egg in basket](https://github.com/indivicivet/ludumdare47), a game I made in lua for ludum dare 47 in 2020, based on the design doc I unearthed.
 
 Spoiler: they can.
 
