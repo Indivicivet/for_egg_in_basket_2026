@@ -969,8 +969,18 @@ function handleMousePressed(x, y) {
         currentTask.hitIdxs.add(i);
       }
     }
-    currentTask.progress =
-      currentTask.hitIdxs.size + (currentTask.excess || 0);
+    let hitCount;
+    if (bugsEnabled) {
+      // Deliberately mimic Lua's # operator on a sparse table: only counts
+      // contiguous indices starting from 0 (Lua index 1).
+      hitCount = 0;
+      while (currentTask.hitIdxs.has(hitCount)) {
+        hitCount += 1;
+      }
+    } else {
+      hitCount = currentTask.hitIdxs.size;
+    }
+    currentTask.progress = hitCount + (currentTask.excess || 0);
     if (currentTask.progress >= currentTask.n) {
       completeTask();
     }

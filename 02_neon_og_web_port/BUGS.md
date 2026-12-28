@@ -2,10 +2,6 @@
 
 Notes on bugs in the original LÖVE2D `main.lua` and how this web port handles them.
 
-## Fixed gameplay quirks
-
-- `click_n_eggs` out-of-order clicks didn't count (`main.lua:798-811`): `current_task.hit_idxs` was a sparse Lua table keyed by egg index, and progress was computed with `#current_task.hit_idxs`. Because Lua's `#` operator only counts contiguous keys starting from `1`, clicking egg 2 first left progress at `0` until egg 1 was clicked (and clicking eggs 1 and 3 counted as `1`). The JS port tracks clicked indices in a `Set` and uses `hitIdxs.size`, so clicking any distinct eggs in any order counts normally.
-
 ## Fixed bugs
 
 - Delayed first egg on initial launch (`main.lua:217, 225`): `reset_game()` called `spawn_egg()` before setting `conveyor_moving = true`, so on the very first run from the splash screen `spawn_egg()` bailed out and you waited ~1.6s for the first egg (whereas restarting after a game over spawned it immediately). The JS port sets `conveyorMoving = true` before calling `spawnEgg()`.
@@ -17,8 +13,9 @@ Notes on bugs in the original LÖVE2D `main.lua` and how this web port handles t
 
 ## OG preserved bugs (`bugs!?` toggle)
 
-A `bugs!?` tickbox in the bottom-right corner (available on the title screen, in-game, and on the scores screen) defaults to ticked (`true`) so the original quirky behaviors stay intact. Unticking it fixes all three below so they behave sensibly:
+A `bugs!?` tickbox in the bottom-right corner (available on the title screen, in-game, and on the scores screen) defaults to ticked (`true`) so the original quirky behaviors stay intact. Unticking it fixes all four below so they behave sensibly:
 
+- `click_n_eggs` out-of-order clicks don't count (`main.lua:798-811`): `current_task.hit_idxs` was a sparse Lua table keyed by egg index, and progress was computed with `#current_task.hit_idxs`. Because Lua's `#` operator only counts contiguous keys starting from `1`, clicking egg 2 first left progress at `0` until egg 1 was clicked (and clicking eggs 1 and 3 counted as `1`). Preserved when `bugs!?` is ticked by counting only the contiguous prefix from index `0`; unticking `bugs!?` uses `hitIdxs.size` so any distinct eggs count in any order.
 - Overlapping egg double-complete (`main.lua:788-797`): the `click_any_xcol` and `click_any_striped` loops in `mousepressed` do not `break` after calling `complete_task()`. Clicking where two striped eggs overlap calls `complete_task()` twice in one click, auto-completing the next task. Unticking `bugs!?` breaks out of the loop after the first match.
 - Framerate-dependent egg fall speed (`main.lua:576-577, 600-601`): `egg.y = egg.y + egg.vdown` omits `* dt`, so eggs fall faster on higher refresh-rate monitors. Unticking `bugs!?` scales fall displacement by `60 * dt` (matching the original 60 FPS fall speed at any refresh rate).
 - `conveyor9.png` skipped (`main.lua:57-60, 446`): `CONVEYOR_FRAMES` was populated at keys `0..9`, and Lua's `#CONVEYOR_FRAMES` ignored index `0`, evaluating to `9` and never rendering frame 9. Preserved when `bugs!?` is ticked via `CONVEYOR_FRAMES.length - 1`; unticking `bugs!?` plays all 10 frames (`0..9`).
