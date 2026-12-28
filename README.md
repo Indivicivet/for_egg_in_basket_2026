@@ -4,4 +4,4 @@ Seeing if Dec 2026's LLMs can oneshot [for egg in basket](https://github.com/ind
 
 Spoiler: they can.
 
-Play Gemini Neon's 2026 oneshot of the game based on design doc in the browser here: [01_neon_oneshot](01_neon_oneshot/)
+Play Gemini Neon's 2026 oneshot of the game based on design doc in the browser here: [01_neon_oneshot](https://indivicivet.github.io/for_egg_in_basket_2026/01_neon_oneshot/)
