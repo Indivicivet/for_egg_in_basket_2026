@@ -443,8 +443,56 @@ function isInBugsToggle(x, y) {
   );
 }
 
+function drawBugsTooltip() {
+  const header = bugsEnabled
+    ? "OG bugs on (untick to fix):"
+    : "OG bugs off (tick to restore):";
+  const lines = [
+    header,
+    "- click-N-eggs requires order 1..N",
+    "- overlapping eggs double-complete",
+    "- fps-dependent egg fall speed",
+    "- conveyor skips frame 9",
+  ];
+
+  setFont(SMALL_FONT);
+  const padX = 12;
+  const padY = 10;
+  const lineH = Math.ceil(SMALL_FONT * 1.3);
+  let maxW = 0;
+  for (const line of lines) {
+    const w = ctx.measureText(line).width;
+    if (w > maxW) {
+      maxW = w;
+    }
+  }
+
+  const tipW = Math.ceil(maxW + padX * 2);
+  const tipH = lines.length * lineH + padY * 2 - 4;
+  const tipX = BUGS_TOGGLE_RECT.x + BUGS_TOGGLE_RECT.w - tipW;
+  const tipY = BUGS_TOGGLE_RECT.y - tipH - 8;
+
+  setColor(0.08, 0.09, 0.12, 0.92);
+  ctx.fillRect(tipX, tipY, tipW, tipH);
+  setColor(1, 1, 1, 0.85);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(tipX, tipY, tipW, tipH);
+
+  if (bugsEnabled) {
+    setColor(1, 0.85, 0.55, 1);
+  } else {
+    setColor(0.5, 1, 0.8, 1);
+  }
+  drawPrint(lines[0], tipX + padX, tipY + padY);
+
+  setColor(1, 1, 1, 0.95);
+  for (let i = 1; i < lines.length; i++) {
+    drawPrint(lines[i], tipX + padX, tipY + padY + i * lineH);
+  }
+}
+
 function drawBugsToggle() {
-  const hovered = isInBugsToggle(mouseX, mouseY);
+  const hovered = screen !== SCREEN.fadeout && isInBugsToggle(mouseX, mouseY);
   const alpha = hovered ? 1 : 0.75;
   const boxX = BUGS_TOGGLE_RECT.x + 4;
   const boxY = BUGS_TOGGLE_RECT.y + 6;
@@ -464,6 +512,10 @@ function drawBugsToggle() {
 
   setFont(BASE_FONT);
   drawPrint("bugs!?", boxX + boxSize + 10, BUGS_TOGGLE_RECT.y + 4);
+
+  if (hovered) {
+    drawBugsTooltip();
+  }
 }
 
 function drawCursor() {
