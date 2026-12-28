@@ -106,6 +106,10 @@ let mouseX = 0;
 let mouseY = 0;
 let mouseLeftDown = false;
 
+// Toggleable OG preserved bugs (default on)
+let bugsEnabled = true;
+const BUGS_TOGGLE_RECT = { x: 1110, y: 672, w: 152, h: 32 };
+
 // Game state
 let clickHighlights = [];
 let screen = SCREEN.splash;
@@ -430,6 +434,38 @@ function drawStats(offsetX = 0, offsetY = 0) {
   drawPrint(`baskets cleared: ${basketsCleared}`, textDX, textDY);
 }
 
+function isInBugsToggle(x, y) {
+  return (
+    x >= BUGS_TOGGLE_RECT.x &&
+    x <= BUGS_TOGGLE_RECT.x + BUGS_TOGGLE_RECT.w &&
+    y >= BUGS_TOGGLE_RECT.y &&
+    y <= BUGS_TOGGLE_RECT.y + BUGS_TOGGLE_RECT.h
+  );
+}
+
+function drawBugsToggle() {
+  const hovered = isInBugsToggle(mouseX, mouseY);
+  const alpha = hovered ? 1 : 0.75;
+  const boxX = BUGS_TOGGLE_RECT.x + 4;
+  const boxY = BUGS_TOGGLE_RECT.y + 6;
+  const boxSize = 20;
+
+  setColor(1, 1, 1, alpha);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(boxX, boxY, boxSize, boxSize);
+
+  if (bugsEnabled) {
+    ctx.beginPath();
+    ctx.moveTo(boxX + 4, boxY + 10);
+    ctx.lineTo(boxX + 9, boxY + 15);
+    ctx.lineTo(boxX + 16, boxY + 5);
+    ctx.stroke();
+  }
+
+  setFont(BASE_FONT);
+  drawPrint("bugs!?", boxX + boxSize + 10, BUGS_TOGGLE_RECT.y + 4);
+}
+
 function drawCursor() {
   setColor(1, 1, 1, 0.5);
   ctx.lineWidth = 1;
@@ -503,6 +539,7 @@ function draw() {
       drawPrintf(line, 0, drawY, WIDTH, "center");
       drawY += BASE_FONTSIZE * 1.2 * 0.7;
     }
+    drawBugsToggle();
     drawCursor();
     return;
   }
@@ -517,6 +554,7 @@ function draw() {
     setColor(1, 1, 1);
     setFont(BASE_FONT);
     drawPrintf("click anywhere to play again", 0, 630, WIDTH, "center");
+    drawBugsToggle();
     if (fadeT < SCORE_FADEIN_TIME) {
       setColor(0, 0, 0, 1 - fadeT / SCORE_FADEIN_TIME);
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -563,9 +601,11 @@ function draw() {
     drawPrintf("↓", egg.x - 30, egg.y - 150, 60, "center");
   }
 
-  // Deliberately use 9 frames (skipping conveyor9.png) to preserve the original
-  // Lua bug where #CONVEYOR_FRAMES ignored index 0 on a 0..9 table.
-  const frameCount = CONVEYOR_FRAMES.length - 1;
+  // When bugsEnabled is true, deliberately use 9 frames (skipping conveyor9.png)
+  // to preserve the original Lua bug where #CONVEYOR_FRAMES ignored index 0.
+  const frameCount = bugsEnabled
+    ? CONVEYOR_FRAMES.length - 1
+    : CONVEYOR_FRAMES.length;
   const rawFrame = Math.floor((conveyorT * CONVEYOR_SPEED) / 4);
   const convFrameNum = ((rawFrame % frameCount) + frameCount) % frameCount;
   drawSprite(CONVEYOR_FRAMES[convFrameNum], 210, EGG_Y - 5);
@@ -622,6 +662,7 @@ function draw() {
   }
 
   drawStats();
+  drawBugsToggle();
 
   // Screen fadeout
   if (screen === SCREEN.fadeout) {
@@ -711,7 +752,7 @@ function update(dt) {
   for (const egg of fadeoutEggs) {
     egg.x -= CONVEYOR_SPEED * dt * 0.5;
     egg.vdown += GRAVITY * dt;
-    egg.y += egg.vdown;
+    egg.y += bugsEnabled ? egg.vdown : egg.vdown * 60 * dt;
   }
 
   if (!conveyorMoving) {
@@ -736,7 +777,7 @@ function update(dt) {
     egg.x -= moveBy;
     if (egg.x < 200) {
       egg.vdown += GRAVITY * dt;
-      egg.y += egg.vdown;
+      egg.y += bugsEnabled ? egg.vdown : egg.vdown * 60 * dt;
       if (egg.y > EGG_Y + EGG_MAXFALL) {
         if (screen !== SCREEN.game) {
           spawnedEggs.shift();
@@ -876,6 +917,11 @@ function handleMousePressed(x, y) {
   ensureMusicStarted();
   clickHighlights.push({ x, y, t: 0 });
 
+  if (screen !== SCREEN.fadeout && isInBugsToggle(x, y)) {
+    bugsEnabled = !bugsEnabled;
+    return;
+  }
+
   if (screen === SCREEN.splash || screen === SCREEN.scores) {
     resetGame();
     return;
@@ -900,12 +946,18 @@ function handleMousePressed(x, y) {
     for (const egg of spawnedEggs) {
       if (egg.eggtype.col === currentTask.col && isInEgg(egg, x, y)) {
         completeTask();
+        if (!bugsEnabled) {
+          break;
+        }
       }
     }
   } else if (currentTask.tasktype === TASK_TYPES.click_any_striped) {
     for (const egg of spawnedEggs) {
       if (egg.eggtype.striped && isInEgg(egg, x, y)) {
         completeTask();
+        if (!bugsEnabled) {
+          break;
+        }
       }
     }
   } else if (currentTask.tasktype === TASK_TYPES.click_n_eggs) {

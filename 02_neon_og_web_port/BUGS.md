@@ -15,8 +15,10 @@ Notes on bugs in the original LÖVE2D `main.lua` and how this web port handles t
 - Loose `mousepressed` guards (`main.lua:767-777`): there was no early `return` after `reset_game()` (so clicking near the spawn point could click egg 1 on the same click), no `SCREEN.fadeout` guard (so clicking eggs during game-over fadeout still incremented `eggs_cleared`), and no mouse-button check (right/middle click also acted as left click). The JS port returns after `resetGame()`, ignores clicks outside `SCREEN.game`, and only triggers on left click.
 - `is_in_egg()` 1-indexing crash and 1px offset (`main.lua:32-39, 756-765`): `EGG_HITBOX` was 1-indexed (`1..128`), so clicking when `0 <= rel.y < 1` floored to `0` and indexed `EGG_HITBOX[0]` (`nil`), throwing a Lua runtime error (`attempt to index a nil value`), and hitboxes were shifted by 1 pixel. The JS port uses 0-indexed `0..width-1`, `0..height-1` bounds.
 
-## OG preserved bugs
+## OG preserved bugs (`bugs!?` toggle)
 
-- Overlapping egg double-complete (`main.lua:788-797`): the `click_any_xcol` and `click_any_striped` loops in `mousepressed` do not `break` after calling `complete_task()`. Clicking where two striped eggs overlap calls `complete_task()` twice in one click, auto-completing the next task.
-- Framerate-dependent egg fall speed (`main.lua:576-577, 600-601`): `egg.y = egg.y + egg.vdown` omits `* dt`, so eggs fall faster on higher refresh-rate monitors.
-- `conveyor9.png` skipped (`main.lua:57-60, 446`): `CONVEYOR_FRAMES` was populated at keys `0..9`, and Lua's `#CONVEYOR_FRAMES` ignored index `0`, evaluating to `9` and never rendering frame 9. Deliberately preserved in JS via `CONVEYOR_FRAMES.length - 1`.
+A `bugs!?` tickbox in the bottom-right corner (available on the title screen, in-game, and on the scores screen) defaults to ticked (`true`) so the original quirky behaviors stay intact. Unticking it fixes all three below so they behave sensibly:
+
+- Overlapping egg double-complete (`main.lua:788-797`): the `click_any_xcol` and `click_any_striped` loops in `mousepressed` do not `break` after calling `complete_task()`. Clicking where two striped eggs overlap calls `complete_task()` twice in one click, auto-completing the next task. Unticking `bugs!?` breaks out of the loop after the first match.
+- Framerate-dependent egg fall speed (`main.lua:576-577, 600-601`): `egg.y = egg.y + egg.vdown` omits `* dt`, so eggs fall faster on higher refresh-rate monitors. Unticking `bugs!?` scales fall displacement by `60 * dt` (matching the original 60 FPS fall speed at any refresh rate).
+- `conveyor9.png` skipped (`main.lua:57-60, 446`): `CONVEYOR_FRAMES` was populated at keys `0..9`, and Lua's `#CONVEYOR_FRAMES` ignored index `0`, evaluating to `9` and never rendering frame 9. Preserved when `bugs!?` is ticked via `CONVEYOR_FRAMES.length - 1`; unticking `bugs!?` plays all 10 frames (`0..9`).
