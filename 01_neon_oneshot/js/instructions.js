@@ -244,8 +244,14 @@
     });
   }
 
+  function getBasketSize(basketNum) {
+    if (basketNum <= 2) return 3;
+    if (basketNum <= 4) return 4;
+    return 5;
+  }
+
   // Prepares a line right as the execution arrow enters it for the current egg.
-  function prepareInstructionForEgg(line, beltEggs, score) {
+  function prepareInstructionForEgg(line, beltEggs, score, totalRemainingInBasket = 2) {
     line.progress = 0;
     line.clickedEggIds = new Set();
     line.autoSkipTimer = 0;
@@ -265,6 +271,13 @@
       }
     } else if (line.kind === "click_egg" || line.kind === "click_this_text") {
       line.targetCount = line.count;
+    } else if (line.kind === "click_next_egg") {
+      line.targetCount = 1;
+      // On the final egg of a finite basket there is no next egg, so auto-complete cleanly.
+      if (beltEggs.length < 2 && totalRemainingInBasket <= 1) {
+        line.autoSkipMessage = "last egg!";
+        line.autoSkipTimer = 0.28;
+      }
     } else if (isBeltFilterKind(line.kind)) {
       const matches = getMatchingEggs(line.kind, beltEggs);
       line.targetCount = matches.length;
@@ -283,22 +296,6 @@
     } else {
       line.targetCount = 1;
     }
-  }
-
-  // Computes the score threshold for the next "new stuff" event.
-  // First unlock happens at 2 eggs so players feel escalation immediately, then every 3 eggs.
-  function getNextMilestone(currentScore) {
-    if (currentScore < 2) return 2;
-    return 2 + (Math.floor((currentScore - 2) / 3) + 1) * 3;
-  }
-
-  function eggsUntilNextMilestone(currentScore) {
-    return getNextMilestone(currentScore) - currentScore;
-  }
-
-  function isMilestoneScore(score) {
-    if (score === 2) return true;
-    return score > 2 && (score - 2) % 3 === 0;
   }
 
   function pickRandomNewStep(loop, includeSpicy) {
@@ -389,18 +386,17 @@
     };
   }
 
-  // Applies the milestone mutation ("new stuff comes in every n eggs") to `loop`.
-  // New steps ALWAYS append to the end of the loop (never spliced into the middle).
-  function applyMilestoneToLoop(loop, score) {
-    const includeSpicy = loop.length >= 4 || score >= 11;
+  // Called when a finite basket finishes: appends the next QA rule to the end of `loop`.
+  function appendRuleForNextBasket(loop, completedBasketNum, score) {
+    const includeSpicy = loop.length >= 4 || completedBasketNum >= 3;
 
     if (loop.length < MAX_LOOP_LINES) {
       const added = pickRandomNewStep(loop, includeSpicy);
       if (added.kind === "random_key_combo") rollKeysForLine(added, score);
       loop.push(added);
       return {
-        banner: "NEW LINE ADDED!",
-        detail: instructionLabel(added),
+        banner: `BASKET #${completedBasketNum} CLEAR!`,
+        detail: `+ ${instructionLabel(added)}`,
         lineId: added.id,
       };
     }
@@ -409,7 +405,13 @@
     // or drop the oldest top line and append a fresh random line to the bottom.
     if (Math.random() < 0.35) {
       const upgraded = tryRandomUpgrade(loop, score);
-      if (upgraded) return upgraded;
+      if (upgraded) {
+        return {
+          banner: `BASKET #${completedBasketNum} CLEAR!`,
+          detail: upgraded.detail,
+          lineId: upgraded.lineId,
+        };
+      }
     }
 
     loop.shift();
@@ -417,8 +419,8 @@
     if (added.kind === "random_key_combo") rollKeysForLine(added, score);
     loop.push(added);
     return {
-      banner: "NEW LINE ADDED!",
-      detail: instructionLabel(added),
+      banner: `BASKET #${completedBasketNum} CLEAR!`,
+      detail: `+ ${instructionLabel(added)}`,
       lineId: added.id,
     };
   }
@@ -434,14 +436,12 @@
     codeToLabel,
     createInstruction,
     createStarterLoop,
+    getBasketSize,
     resetLoopForNewEgg,
     prepareInstructionForEgg,
     getMatchingEggs,
     isBeltFilterKind,
-    getNextMilestone,
-    eggsUntilNextMilestone,
-    isMilestoneScore,
-    applyMilestoneToLoop,
+    appendRuleForNextBasket,
     loopNeedsRedEggs,
   };
 })();

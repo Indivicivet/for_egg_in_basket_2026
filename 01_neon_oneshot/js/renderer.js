@@ -347,7 +347,7 @@
       ctx.fill();
       ctx.stroke();
 
-      // Peeking eggs stacked inside the basket!
+      // Peeking eggs stacked inside the basket — reflects remaining eggs in the current finite basket!
       const basketEggs = [
         { x: -38, y: -24, rx: 18, ry: 23, red: false, phase: 0 },
         { x: 0, y: -32, rx: 20, ry: 26, red: true, phase: 1.4 },
@@ -355,7 +355,9 @@
         { x: -18, y: -12, rx: 16, ry: 20, red: true, phase: 0.7 },
         { x: 20, y: -11, rx: 18, ry: 22, red: false, phase: 2.1 },
       ];
-      basketEggs.forEach((be) => {
+      const visibleCount =
+        state.mode === "title" ? basketEggs.length : Math.min(basketEggs.length, state.basketRemainingToSpawn);
+      basketEggs.slice(0, visibleCount).forEach((be) => {
         const bob = Math.sin(state.time * 4 + be.phase) * 2.2;
         ctx.save();
         ctx.translate(be.x, be.y + bob);
@@ -447,20 +449,26 @@
       ctx.stroke();
       ctx.restore();
 
-      // Small "basket" tag pinned to front
+      // Small "basket" tag pinned to front showing live `# in basket` during gameplay
       ctx.save();
       ctx.rotate(0.18);
-      roundRectPath(ctx, -38, 16, 76, 23, 6);
+      const tagText =
+        state.mode === "playing" ? `basket (${state.basketRemainingToSpawn})` : "basket";
+      const tagW = state.mode === "playing" ? 102 : 76;
+      roundRectPath(ctx, -tagW / 2, 16, tagW, 23, 6);
       ctx.fillStyle = activeBasketTarget ? COLORS.goldSoft : "#FFF9E8";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = COLORS.ink;
       ctx.stroke();
       ctx.font = `700 13px ${FONT_MONO}`;
-      ctx.fillStyle = COLORS.wickerDark;
+      ctx.fillStyle =
+        state.mode === "playing" && state.basketRemainingToSpawn === 0
+          ? COLORS.inkSoft
+          : COLORS.wickerDark;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("basket", 0, 28);
+      ctx.fillText(tagText, 0, 28);
       ctx.restore();
 
       ctx.restore();
@@ -682,6 +690,22 @@
         ctx.lineWidth = 2;
         ctx.strokeStyle = COLORS.ink;
         ctx.stroke();
+      }
+
+      // Clear conveyor-paused callout during egg-failure recovery pause
+      if (state.mode === "playing" && state.failurePauseTimer > 0) {
+        const midX = (b.leftX + b.rightX) / 2;
+        roundRectPath(ctx, midX - 98, cy - 15, 196, 30, 8);
+        ctx.fillStyle = "#FFE357";
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.stroke();
+        ctx.font = `900 13px ${FONT_MONO}`;
+        ctx.fillStyle = COLORS.ink;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("CONVEYOR PAUSED", midX, cy + 0.5);
       }
 
       ctx.restore();
@@ -1281,36 +1305,46 @@
         x += ctx.measureText(tk.text).width;
       });
 
-      // Inline "new stuff comes in every n eggs" countdown pill!
+      // Inline finite-basket progress pill (`basket #1` + egg pips for this basket)
       if (showProgressPill) {
-        const remaining = window.LoopInstructions.eggsUntilNextMilestone(state.score);
-        const total = state.score < 2 ? 2 : 3;
-        const filled = total - remaining;
-        const pillX = x + 18;
+        const total = state.basketTotal;
+        const done = state.basketOutcomes.length;
+        const remaining = Math.max(0, total - done);
+        const label = `basket #${state.basketNum}`;
+        ctx.font = `800 13px ${FONT_MONO}`;
+        const labelW = ctx.measureText(label).width;
+        const pillX = x + 16;
         const pillY = hy + 5;
+        const pillW = Math.round(labelW + 24 + total * 20);
 
-        roundRectPath(ctx, pillX, pillY, 178, 28, 14);
+        roundRectPath(ctx, pillX, pillY, pillW, 28, 14);
         ctx.fillStyle = remaining === 1 ? COLORS.goldSoft : "#F2EAD6";
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = remaining === 1 ? COLORS.goldDeep : "rgba(30, 36, 51, 0.35)";
         ctx.stroke();
 
-        ctx.font = `700 13px ${FONT_MONO}`;
         ctx.fillStyle = remaining === 1 ? COLORS.goldDeep : COLORS.inkSoft;
         ctx.textBaseline = "middle";
-        ctx.fillText("+new in", pillX + 12, pillY + 14.5);
+        ctx.fillText(label, pillX + 12, pillY + 14.5);
 
-        // Little egg progress pips
+        // One egg pip per egg in this basket (gold = ok, coral = failed, white = pending)
+        const pipsStartX = pillX + labelW + 24;
         for (let i = 0; i < total; i++) {
-          const px = pillX + 92 + i * 24;
+          const px = pipsStartX + i * 20;
           const py = pillY + 14;
+          const outcome = state.basketOutcomes[i];
           ctx.save();
           ctx.translate(px, py);
-          eggSilhouettePath(ctx, 6.2, 8);
-          ctx.fillStyle = i < filled ? COLORS.gold : "#FFFDF6";
+          eggSilhouettePath(ctx, 5.8, 7.6);
+          ctx.fillStyle =
+            outcome === "ok"
+              ? COLORS.gold
+              : outcome === "fail"
+                ? COLORS.coral
+                : "#FFFDF6";
           ctx.fill();
-          ctx.lineWidth = 1.7;
+          ctx.lineWidth = 1.6;
           ctx.strokeStyle = COLORS.ink;
           ctx.stroke();
           ctx.restore();
@@ -1394,7 +1428,7 @@
       const previews = [
         "press  [W] [A] [S] [D]",
         "click  egg",
-        "# +new line every 3 eggs...",
+        "# clear basket -> +1 new line!",
       ];
       previews.forEach((line, i) => {
         const py = card.y + card.h + 24 + i * 44;
@@ -1694,6 +1728,10 @@
         drawText("click ", COLORS.ink);
         drawPill("next", COLORS.skyBg, COLORS.sky, COLORS.sky);
         drawText("egg", COLORS.ink);
+        if (isActive && line.autoSkipTimer > 0) {
+          cx += 14;
+          drawPill(`${line.autoSkipMessage} skip!`, COLORS.mintBg, COLORS.mint, COLORS.mint);
+        }
       } else if (line.kind === "click_this_text") {
         drawText("click ", COLORS.ink);
         drawPill(
@@ -1783,15 +1821,15 @@
     }
 
     _drawMilestoneBanner(ctx, state) {
-      // Positioned in the open top gap between `+new in` and the top-right buttons so it never covers eggs or code.
+      // Positioned in the open top gap between `basket #N` and the top-right buttons so it never covers eggs or code.
       const t = Math.min(1, state.bannerTimer / 0.35);
-      const scale = state.bannerTimer > 1.35 ? 1 + (state.bannerTimer - 1.35) * 0.35 : 1;
+      const scale = state.bannerTimer > 1.55 ? 1 + (state.bannerTimer - 1.55) * 0.35 : 1;
       ctx.save();
       ctx.globalAlpha = Math.min(1, t);
-      ctx.translate(822, 44);
+      ctx.translate(838, 44);
       ctx.scale(scale, scale);
 
-      roundRectPath(ctx, -166, -24, 332, 48, 12);
+      roundRectPath(ctx, -162, -24, 324, 48, 12);
       ctx.fillStyle = "#FFE357";
       ctx.fill();
       ctx.lineWidth = 3;

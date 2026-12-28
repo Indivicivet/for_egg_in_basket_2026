@@ -60,6 +60,13 @@
         loop: INST.createStarterLoop(),
         currentLineIndex: 0,
 
+        basketNum: 1,
+        basketTotal: 3,
+        basketRemainingToSpawn: 0,
+        basketOutcomes: [],
+        basketTransitionTimer: 0,
+        pendingNextBasket: false,
+
         beltEggs: [],
         tossingEggs: [],
         fallingEggs: [],
@@ -70,8 +77,8 @@
 
         danger: 0,
         beltPauseTimer: 0,
+        failurePauseTimer: 0,
         lineSlowTimer: 0,
-        reverseTimer: 0,
         inputGraceTimer: 0,
         basketBounce: 0,
         recentSizes: [],
@@ -184,6 +191,34 @@
       });
     }
 
+    _remainingEggsInBasket() {
+      const s = this.state;
+      return s.beltEggs.length + s.tossingEggs.length + s.basketRemainingToSpawn;
+    }
+
+    _startBasket(basketNum, isFirstBasket) {
+      const s = this.state;
+      s.basketNum = basketNum;
+      s.basketTotal = INST.getBasketSize(basketNum);
+      s.basketOutcomes = [];
+      s.pendingNextBasket = false;
+      s.basketBounce = 1;
+
+      // Put 2 starter eggs onto the right half of the belt and keep the rest visibly inside the basket
+      const initialOnBelt = Math.min(2, s.basketTotal);
+      const startX = isFirstBasket ? 540 : 625;
+      s.beltEggs = [];
+      s.tossingEggs = [];
+      for (let i = 0; i < initialOnBelt; i++) {
+        s.beltEggs.push(this._createEgg(startX + i * EGG_SPACING, LAYOUT.belt.topY, true));
+      }
+      s.basketRemainingToSpawn = s.basketTotal - initialOnBelt;
+
+      s.currentLineIndex = 0;
+      INST.resetLoopForNewEgg(s.loop, s.score);
+      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score, this._remainingEggsInBasket());
+    }
+
     startNewRun() {
       this.sound.unlock();
       const s = this.state;
@@ -196,8 +231,10 @@
       s.scorePop = 0;
       s.danger = 0;
       s.beltPauseTimer = 0.25;
+      s.failurePauseTimer = 0;
+      s.basketTransitionTimer = 0;
+      s.pendingNextBasket = false;
       s.lineSlowTimer = 0;
-      s.reverseTimer = 0;
       s.inputGraceTimer = 0.1;
       s.bannerTimer = 0;
       s.binSplats = [];
@@ -209,26 +246,20 @@
       s.recentSizes = [];
 
       s.loop = INST.createStarterLoop();
-      s.currentLineIndex = 0;
-
-      // Populate belt with 4 well-spaced starter eggs right in comfortable action range
-      s.beltEggs = [
-        this._createEgg(500, LAYOUT.belt.topY, true),
-        this._createEgg(648, LAYOUT.belt.topY, true),
-        this._createEgg(796, LAYOUT.belt.topY, true),
-      ];
-
-      INST.resetLoopForNewEgg(s.loop, s.score);
-      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
+      this._startBasket(1, true);
 
       this.sound.setMusicParams({ bpm: 126, intensity: 0, danger: 0, pitchShift: 0 });
       this.sound.startMusic();
       this.sound.playLineDone(2);
-      this._spawnFloater("GO!", 410, 220, "#28A96A", 30);
+      this._spawnFloater("BASKET #1!", 410, 220, "#28A96A", 28);
     }
 
     _tossEggFromBasket() {
       const s = this.state;
+      if (s.mode === "playing") {
+        if (s.basketRemainingToSpawn <= 0) return;
+        s.basketRemainingToSpawn--;
+      }
       const b = LAYOUT.basket;
       const egg = this._createEgg(b.mouthX, b.mouthY, false);
       egg.startX = b.mouthX;
@@ -417,6 +448,7 @@
       }
 
       // 3. Active gameplay click evaluation
+      if (s.basketTransitionTimer > 0 || s.beltEggs.length === 0) return;
       const line = s.loop[s.currentLineIndex];
       if (!line || line.autoSkipTimer > 0) return;
 
@@ -615,6 +647,7 @@
       }
 
       if (s.mode !== "playing") return;
+      if (s.basketTransitionTimer > 0 || s.beltEggs.length === 0) return;
 
       const line = s.loop[s.currentLineIndex];
       if (!line || line.autoSkipTimer > 0) return;
@@ -731,19 +764,58 @@
         this._completeCurrentEgg();
       } else {
         this.sound.playLineDone(s.currentLineIndex - 1);
-        this._ensureMinimumBeltEggs();
-        INST.prepareInstructionForEgg(s.loop[s.currentLineIndex], s.beltEggs, s.score);
+        this._pullNextBasketEggIfNeeded();
+        INST.prepareInstructionForEgg(
+          s.loop[s.currentLineIndex],
+          s.beltEggs,
+          s.score,
+          this._remainingEggsInBasket()
+        );
       }
     }
 
-    _ensureMinimumBeltEggs() {
+    // Pulls the next egg from the finite basket if the player cleared ahead so beltEggs isn't left empty.
+    _pullNextBasketEggIfNeeded() {
       const s = this.state;
-      // Guarantee at least 2 eggs are always physically on the belt so `click next egg` never lacks a target
-      while (s.beltEggs.length < 2) {
-        const lastX = s.beltEggs.length > 0 ? s.beltEggs[s.beltEggs.length - 1].x : 680;
-        const spawnX = Math.min(LAYOUT.belt.rightX - 24, Math.max(660, lastX + EGG_SPACING));
-        s.beltEggs.push(this._createEgg(spawnX, LAYOUT.belt.topY, true));
+      if (s.beltEggs.length === 0) {
+        if (s.tossingEggs.length > 0) {
+          const landed = s.tossingEggs.shift();
+          landed.onBelt = true;
+          landed.x = LAYOUT.basket.dropX;
+          landed.y = LAYOUT.belt.topY;
+          landed.rotation = 0;
+          landed.squashTimer = 0.25;
+          s.beltEggs.push(landed);
+        } else if (s.basketRemainingToSpawn > 0) {
+          s.basketRemainingToSpawn--;
+          s.beltEggs.push(this._createEgg(LAYOUT.basket.dropX, LAYOUT.belt.topY, true));
+          s.basketBounce = 1;
+        }
       }
+      if (
+        s.beltEggs.length === 1 &&
+        s.tossingEggs.length === 0 &&
+        s.basketRemainingToSpawn > 0 &&
+        s.beltEggs[0].x < LAYOUT.basket.dropX - 110
+      ) {
+        this._tossEggFromBasket();
+      }
+    }
+
+    _finishCurrentBasket() {
+      const s = this.state;
+      const change = INST.appendRuleForNextBasket(s.loop, s.basketNum, s.score);
+      s.bannerTitle = change.banner;
+      s.bannerSubtitle = change.detail;
+      s.bannerTimer = 1.9;
+      s.basketTransitionTimer = 0.95;
+      s.failurePauseTimer = 0;
+      s.pendingNextBasket = false;
+      s.danger = 0;
+      s.currentLineIndex = 0;
+      INST.resetLoopForNewEgg(s.loop, s.score);
+      this.sound.playNewLine();
+      this._triggerShake(4.5, 0.2);
     }
 
     _completeCurrentEgg() {
@@ -752,6 +824,7 @@
 
       s.score++;
       s.scorePop = 1;
+      s.basketOutcomes.push("ok");
       s.beltPauseTimer = Math.max(s.beltPauseTimer, 0.28);
 
       if (s.score > s.bestScore) {
@@ -781,21 +854,16 @@
         this._spawnSparks(LAYOUT.hud.x + 90, 210, ["#E84848", "#FFE357", "#FFFFFF"], 22);
       }
 
-      // Check "new stuff comes in every n eggs"!
-      if (INST.isMilestoneScore(s.score)) {
-        const change = INST.applyMilestoneToLoop(s.loop, s.score);
-        s.bannerTitle = change.banner;
-        s.bannerSubtitle = change.detail;
-        s.bannerTimer = 1.65;
-        s.beltPauseTimer = 0.95; // Give player a fair beat to read the newly inserted line!
-        this.sound.playNewLine();
-        this._triggerShake(4.5, 0.2);
+      // If this was the last egg in the current finite basket, advance to the next basket and append a rule!
+      if (this._remainingEggsInBasket() === 0) {
+        this._finishCurrentBasket();
+        return;
       }
 
-      this._ensureMinimumBeltEggs();
+      this._pullNextBasketEggIfNeeded();
       s.currentLineIndex = 0;
       INST.resetLoopForNewEgg(s.loop, s.score);
-      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
+      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score, this._remainingEggsInBasket());
     }
 
     _dropEggIntoSplatBin(egg) {
@@ -808,10 +876,12 @@
 
       s.lives--;
       s.streak = 0;
+      s.basketOutcomes.push("fail");
+      s.danger = 0;
       this.sound.playEggSplat();
       this._triggerShake(12, 0.34);
 
-      this._spawnFloater("SPLAT! -1 LIFE", LAYOUT.splatBin.x + 74, LAYOUT.splatBin.y - 26, "#E84848", 24);
+      this._spawnFloater("EGG FAILED! -1 LIFE", LAYOUT.splatBin.x + 96, LAYOUT.splatBin.y - 26, "#E84848", 22);
 
       if (s.lives <= 0) {
         s.lives = 0;
@@ -821,13 +891,20 @@
         return;
       }
 
-      // Fair recovery: pause & smoothly back up the next egg slightly if it's already too close to [ X ]
-      this._ensureMinimumBeltEggs();
-      s.reverseTimer = 0.42;
-      s.beltPauseTimer = 0.25;
+      // Pause the conveyor cleanly on egg failure so the player can recover.
+      s.failurePauseTimer = 1.35;
+
+      if (this._remainingEggsInBasket() === 0) {
+        // Wait out the failure pause before clearing into the next basket
+        s.pendingNextBasket = true;
+        s.currentLineIndex = 0;
+        return;
+      }
+
+      this._pullNextBasketEggIfNeeded();
       s.currentLineIndex = 0;
       INST.resetLoopForNewEgg(s.loop, s.score);
-      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
+      INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score, this._remainingEggsInBasket());
     }
 
     _triggerShake(intensity, duration) {
@@ -967,8 +1044,8 @@
         }
       });
 
-      // Handle auto-skip for belt-filter instructions with 0 matches (`0 red! skip!`)
-      if (s.mode === "playing") {
+      // Handle auto-skip for instructions with no valid target (`0 red!`, `last egg!`)
+      if (s.mode === "playing" && s.basketTransitionTimer <= 0 && s.beltEggs.length > 0) {
         const activeLine = s.loop[s.currentLineIndex];
         if (activeLine && activeLine.autoSkipTimer > 0) {
           activeLine.autoSkipTimer -= dt;
@@ -979,17 +1056,23 @@
         }
       }
 
-      // ---- Conveyor belt movement ----
+      // ---- Basket transition & Conveyor belt movement ----
       let beltDelta = 0;
 
       if (s.mode === "title") {
         beltDelta = 52 * dt;
       } else if (s.mode === "playing") {
-        if (s.reverseTimer > 0) {
-          s.reverseTimer = Math.max(0, s.reverseTimer - dt);
-          const frontEgg = s.beltEggs[0];
-          if (frontEgg && frontEgg.x < 480) {
-            beltDelta = -220 * dt;
+        if (s.failurePauseTimer > 0) {
+          s.failurePauseTimer = Math.max(0, s.failurePauseTimer - dt);
+          beltDelta = 0;
+          if (s.failurePauseTimer <= 0 && s.pendingNextBasket) {
+            this._finishCurrentBasket();
+          }
+        } else if (s.basketTransitionTimer > 0) {
+          s.basketTransitionTimer = Math.max(0, s.basketTransitionTimer - dt);
+          beltDelta = 0;
+          if (s.basketTransitionTimer <= 0) {
+            this._startBasket(s.basketNum + 1, false);
           }
         } else if (s.beltPauseTimer > 0) {
           s.beltPauseTimer = Math.max(0, s.beltPauseTimer - dt);
@@ -1021,24 +1104,11 @@
         egg.squashTimer = Math.max(0, egg.squashTimer - dt * 1.8);
       });
 
-      // Keep eggs neatly separated so reverse-nudges never bunch eggs on top of each other
+      // Keep eggs neatly separated on the belt
       const minGap = 112;
-      const rightLimit = LAYOUT.belt.rightX - 20;
-      if (s.beltEggs.length > 0) {
-        // Clamp rightmost egg first, then push leftwards if needed, or maintain forward spacing
-        for (let i = 1; i < s.beltEggs.length; i++) {
-          if (s.beltEggs[i].x < s.beltEggs[i - 1].x + minGap) {
-            s.beltEggs[i].x = s.beltEggs[i - 1].x + minGap;
-          }
-        }
-        // If reversing pushed the rightmost egg past rightLimit, stop reverse cleanly
-        const lastEgg = s.beltEggs[s.beltEggs.length - 1];
-        if (lastEgg.x > rightLimit) {
-          const overflow = lastEgg.x - rightLimit;
-          s.beltEggs.forEach((e) => {
-            e.x -= overflow;
-          });
-          s.reverseTimer = 0;
+      for (let i = 1; i < s.beltEggs.length; i++) {
+        if (s.beltEggs[i].x < s.beltEggs[i - 1].x + minGap) {
+          s.beltEggs[i].x = s.beltEggs[i - 1].x + minGap;
         }
       }
 
@@ -1057,9 +1127,12 @@
           }
         } else if (s.mode === "playing") {
           const distToEdge = front.x - LAYOUT.belt.leftX;
-          s.danger = Math.max(0, Math.min(1, 1 - distToEdge / LAYOUT.belt.dangerSpan));
+          s.danger =
+            s.failurePauseTimer > 0
+              ? 0
+              : Math.max(0, Math.min(1, 1 - distToEdge / LAYOUT.belt.dangerSpan));
 
-          if (front.x <= LAYOUT.belt.leftX) {
+          if (s.failurePauseTimer <= 0 && front.x <= LAYOUT.belt.leftX) {
             const fallen = s.beltEggs.shift();
             this._dropEggIntoSplatBin(fallen);
           }
@@ -1068,11 +1141,16 @@
         s.danger = 0;
       }
 
-      // Continuously feed new eggs from the basket onto the conveyor belt (only when belt isn't reversing/paused)
-      if (
-        (s.mode === "title" || (s.mode === "playing" && s.reverseTimer <= 0 && s.beltPauseTimer <= 0)) &&
-        s.tossingEggs.length === 0
-      ) {
+      // Feed eggs out of the woven basket (finite during gameplay, infinite on title screen)
+      const canSpawnTitle = s.mode === "title";
+      const canSpawnPlaying =
+        s.mode === "playing" &&
+        s.basketRemainingToSpawn > 0 &&
+        s.failurePauseTimer <= 0 &&
+        s.beltPauseTimer <= 0 &&
+        s.basketTransitionTimer <= 0;
+
+      if ((canSpawnTitle || canSpawnPlaying) && s.tossingEggs.length === 0) {
         let rightmostX = -Infinity;
         s.beltEggs.forEach((e) => {
           if (e.x > rightmostX) rightmostX = e.x;
