@@ -1674,6 +1674,10 @@
         drawText("key combo! ", COLORS.purple);
         const keys = line.keys.length ? line.keys : ["Q", "E", "W"];
         drawKeycaps(keys, line.progress);
+      } else if (line.kind === "random_key_combo") {
+        drawText("random key combo! ", COLORS.coralDark);
+        const keys = line.keys.length ? line.keys : ["Q", "E", "W"];
+        drawKeycaps(keys, line.progress);
       } else if (line.kind === "mash_space") {
         drawText("mash ", COLORS.ink);
         drawKeycaps(["SPACE"], isDone ? 1 : 0);

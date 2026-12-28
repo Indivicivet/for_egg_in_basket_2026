@@ -81,6 +81,7 @@
   function instructionLabel(line) {
     if (line.kind === "press_wasd") return line.reverse ? "reverse DSAW" : "press WASD";
     if (line.kind === "key_combo") return "key combo!";
+    if (line.kind === "random_key_combo") return "random key combo!";
     if (line.kind === "mash_space") return `mash SPACE x ${line.count}`;
     if (line.kind === "click_egg") return line.count > 1 ? `click egg x ${line.count}` : "click egg";
     if (line.kind === "click_next_egg") return "click next egg";
@@ -100,6 +101,11 @@
       line.keys = line.reverse ? ["D", "S", "A", "W"] : ["W", "A", "S", "D"];
       line.targetCount = line.keys.length;
     } else if (line.kind === "key_combo") {
+      const prev = line.keys.join(",");
+      const pool = line.comboLength >= 4 ? COMBO_POOL_4 : COMBO_POOL_3;
+      line.keys = pickRandom(pool, prev).slice();
+      line.targetCount = line.keys.length;
+    } else if (line.kind === "random_key_combo") {
       const prev = line.keys.join(",");
       const pool = score >= 26 || line.comboLength >= 4 ? COMBO_POOL_4 : COMBO_POOL_3;
       line.keys = pickRandom(pool, prev).slice();
@@ -181,6 +187,7 @@
 
   // Spicy pool: joins the random draw once the loop already has 4+ lines.
   const SPICY_STEP_POOL = [
+    { kind: "random_key_combo", opts: { comboLength: 3 } },
     { kind: "shift_click_egg", opts: {} },
     { kind: "if_red_branch", opts: {} },
     { kind: "click_white_eggs", opts: {} },
@@ -214,7 +221,8 @@
     );
   }
 
-  // Clears per-egg checkmarks and re-rolls upcoming key combos so players can read ahead accurately.
+  // Clears per-egg checkmarks and re-rolls random key combos so players can read ahead accurately.
+  // Normal `key_combo` keeps its fixed key sequence across eggs.
   function resetLoopForNewEgg(loop, score = 0) {
     loop.forEach((line) => {
       line.progress = 0;
@@ -224,8 +232,14 @@
       line.scootX = 0;
       if (isBeltFilterKind(line.kind)) {
         line.targetCount = 0;
-      } else if (line.kind === "press_wasd" || line.kind === "key_combo" || line.kind === "mash_space") {
+      } else if (
+        line.kind === "press_wasd" ||
+        line.kind === "random_key_combo" ||
+        line.kind === "mash_space"
+      ) {
         rollKeysForLine(line, score);
+      } else if (line.kind === "key_combo") {
+        line.targetCount = line.keys.length;
       }
     });
   }
@@ -238,7 +252,12 @@
     line.autoSkipMessage = "";
     line.scootX = 0;
 
-    if (line.kind === "press_wasd" || line.kind === "key_combo" || line.kind === "mash_space") {
+    if (
+      line.kind === "press_wasd" ||
+      line.kind === "key_combo" ||
+      line.kind === "random_key_combo" ||
+      line.kind === "mash_space"
+    ) {
       if (!line.keys || line.keys.length === 0) {
         rollKeysForLine(line, score);
       } else {
@@ -342,12 +361,19 @@
           rollKeysForLine(line, score);
           return { banner: "REVERSE WASD!", detail: "press DSAW", line };
         });
-      } else if (line.kind === "key_combo" && line.comboLength < 4) {
+      } else if (
+        (line.kind === "key_combo" || line.kind === "random_key_combo") &&
+        line.comboLength < 4
+      ) {
         upgrades.push(() => {
           line.comboLength = 4;
           line.badgeText = "4-KEY!";
           rollKeysForLine(line, score);
-          return { banner: "LONGER COMBO!", detail: "4-key combo!", line };
+          return {
+            banner: "LONGER COMBO!",
+            detail: line.kind === "random_key_combo" ? "4-key random combo!" : "4-key combo!",
+            line,
+          };
         });
       }
     });
@@ -370,7 +396,7 @@
 
     if (loop.length < MAX_LOOP_LINES) {
       const added = pickRandomNewStep(loop, includeSpicy);
-      rollKeysForLine(added, score);
+      if (added.kind === "random_key_combo") rollKeysForLine(added, score);
       loop.push(added);
       return {
         banner: "NEW LINE ADDED!",
@@ -388,7 +414,7 @@
 
     loop.shift();
     const added = pickRandomNewStep(loop, true);
-    rollKeysForLine(added, score);
+    if (added.kind === "random_key_combo") rollKeysForLine(added, score);
     loop.push(added);
     return {
       banner: "NEW LINE ADDED!",

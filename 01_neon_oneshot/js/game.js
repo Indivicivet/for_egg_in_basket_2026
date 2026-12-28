@@ -565,7 +565,10 @@
 
       // Keyboard-only line while player clicks an egg
       if (
-        (line.kind === "press_wasd" || line.kind === "key_combo" || line.kind === "mash_space") &&
+        (line.kind === "press_wasd" ||
+          line.kind === "key_combo" ||
+          line.kind === "random_key_combo" ||
+          line.kind === "mash_space") &&
         clickedEgg &&
         s.inputGraceTimer <= 0
       ) {
@@ -630,7 +633,11 @@
 
       const label = INST.codeToLabel(e.code);
 
-      if (line.kind === "press_wasd" || line.kind === "key_combo") {
+      if (
+        line.kind === "press_wasd" ||
+        line.kind === "key_combo" ||
+        line.kind === "random_key_combo"
+      ) {
         const expected = line.keys[line.progress];
         if (label && label === expected) {
           line.progress++;
