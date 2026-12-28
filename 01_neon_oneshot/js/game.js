@@ -218,7 +218,7 @@
         this._createEgg(796, LAYOUT.belt.topY, true),
       ];
 
-      INST.resetLoopForNewEgg(s.loop);
+      INST.resetLoopForNewEgg(s.loop, s.score);
       INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
 
       this.sound.setMusicParams({ bpm: 126, intensity: 0, danger: 0, pitchShift: 0 });
@@ -787,7 +787,7 @@
 
       this._ensureMinimumBeltEggs();
       s.currentLineIndex = 0;
-      INST.resetLoopForNewEgg(s.loop);
+      INST.resetLoopForNewEgg(s.loop, s.score);
       INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
     }
 
@@ -819,7 +819,7 @@
       s.reverseTimer = 0.42;
       s.beltPauseTimer = 0.25;
       s.currentLineIndex = 0;
-      INST.resetLoopForNewEgg(s.loop);
+      INST.resetLoopForNewEgg(s.loop, s.score);
       INST.prepareInstructionForEgg(s.loop[0], s.beltEggs, s.score);
     }
 

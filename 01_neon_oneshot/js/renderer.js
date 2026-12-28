@@ -779,12 +779,12 @@
         ctx.restore();
       }
 
-      // Gentle teaching `next` hint ONLY on the first time `click next egg` appears
+      // Gentle teaching `next` hint only when `click next egg` is newly added or in the starter loop
       if (
         flags.isNext &&
         flags.activeLine &&
         flags.activeLine.kind === "click_next_egg" &&
-        state.score <= 6
+        (flags.activeLine.newBadgeTimer > 0 || state.score < 2)
       ) {
         const tagY = egg.y - ry * 2 - 22;
         ctx.save();
